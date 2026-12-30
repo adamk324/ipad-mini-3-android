@@ -107,15 +107,19 @@ static int try(const char *path)
 int main(void)
 {
     int bad = 0;
+    int first = getpid() == 1;                  // or a normal program on a system that runs
+    if (!first)
+        goto test;
     mkdir("/dev", 0755);
     mkdir("/proc", 0755);
     mkdir("/sys", 0755);
     mount("dev", "/dev", "devtmpfs", 0, 0);
     mount("proc", "/proc", "proc", 0, 0);
     mount("sys", "/sys", "sysfs", 0, 0);
-    int fd = open("/dev/console", O_RDWR);
+    int con = open("/dev/console", O_RDWR);
     for (int i = 0; i < 3; i++)
-        dup2(fd, i);
+        dup2(con, i);
+test:
     mkdir("/dev/binderfs", 0755);
     if (mount("binder", "/dev/binderfs", "binder", 0, 0))
         bad = fail("mounting binderfs");
@@ -136,6 +140,8 @@ int main(void)
         bad |= fail("SELinux");
     printf(bad ? "ANDROID KERNEL TEST: FAILED\n" : "ANDROID KERNEL TEST: ALL GOOD\n");
     fflush(stdout);
+    if (!first)
+        return bad;
     sync();
     reboot(RB_POWER_OFF);
     for (;;)
