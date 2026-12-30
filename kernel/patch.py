@@ -36,3 +36,47 @@ change(H, "\tdrm_plane_helper_add(&h4->plane, &h4_plane_helper_funcs);\n",
        "\tdrm_plane_helper_add(&h4->plane, &h4_plane_helper_funcs);\n"
        "\tret = drm_plane_create_blend_mode_property(&h4->plane, BIT(DRM_MODE_BLEND_PIXEL_NONE) |\n"
        "\t\t\t\t\t\t   BIT(DRM_MODE_BLEND_PREMULTI) |\n\t\t\t\t\t\t   BIT(DRM_MODE_BLEND_COVERAGE));\n\tif (ret)\n\t\treturn ret;\n")
+
+# The A7 has no CRC32 instructions. Orchard's kernel carries them out for 64-bit programs; Android's
+# 32-bit memory manager uses them without asking, so 32-bit programs (T32 and A32) need it as well.
+T = "arch/arm64/kernel/traps.c"
+change(T, "static bool try_emulate_crc32(struct pt_regs *regs, u32 insn)\n{\n", """static bool try_emulate_compat_crc32(struct pt_regs *regs, u32 insn)
+{
+	unsigned int sz, rd, rn, rm = insn & 0xf;
+	bool castagnoli;
+	__le32 data;
+	u32 acc;
+
+	if (compat_thumb_mode(regs)) {
+		if ((insn & 0xffe0f0c0) != 0xfac0f080)
+			return false;
+		castagnoli = insn & BIT(20);
+		rn = (insn >> 16) & 0xf;
+		rd = (insn >> 8) & 0xf;
+		sz = (insn >> 4) & 3;
+	} else {
+		if ((insn & 0xff900df0) != 0xe1000040)
+			return false;
+		castagnoli = insn & BIT(9);
+		rn = (insn >> 16) & 0xf;
+		rd = (insn >> 12) & 0xf;
+		sz = (insn >> 21) & 3;
+	}
+	if (sz == 3 || rd == 15 || rn == 15 || rm == 15)
+		return false;
+
+	acc = pt_regs_read_reg(regs, rn);
+	data = cpu_to_le32(pt_regs_read_reg(regs, rm));
+	acc = castagnoli ? crc32c(acc, &data, 1 << sz) :
+			   crc32_le(acc, &data, 1 << sz);
+	pt_regs_write_reg(regs, rd, acc);
+
+	arm64_skip_faulting_instruction(regs, 4);
+	return true;
+}
+
+static bool try_emulate_crc32(struct pt_regs *regs, u32 insn)
+{
+""")
+change(T, "	    cpu_have_named_feature(CRC32) || compat_user_mode(regs))\n		return false;\n",
+       "	    cpu_have_named_feature(CRC32))\n		return false;\n	if (compat_user_mode(regs))\n		return try_emulate_compat_crc32(regs, insn);\n")
