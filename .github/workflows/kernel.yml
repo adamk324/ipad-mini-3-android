@@ -14,7 +14,7 @@ jobs:
     env:
       CONFIG: kernel/${{ inputs.config }}.config
       LINUX: a5ff1e55eb9992ecd2e7b09dd98b43437b711de9
-      KMAKE: make -C linux O=${{ github.workspace }}/out ARCH=arm64 LLVM=1
+      KMAKE: make -C linux O=${{ github.workspace }}/out ARCH=arm64 LLVM=1 DTC_FLAGS=-@
     steps:
       - uses: actions/checkout@v4
       - name: Tools
