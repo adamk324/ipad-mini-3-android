@@ -43,6 +43,22 @@ static int bytes(uint32_t format)
     return 0;
 }
 
+// Pictures of a video decoder: brightness, then the colours at half the width and height (4:2:0),
+// together or one after the other. Bytes per pixel of the brightness, 0 for all other formats.
+static int video(uint32_t format)
+{
+    switch (format) {
+    case DRM_FORMAT_NV12:
+    case DRM_FORMAT_NV21:
+    case DRM_FORMAT_YVU420:
+    case fourcc_code('9', '9', '9', '7'):       // Android's YV12
+        return 1;
+    case DRM_FORMAT_P010:
+        return 2;
+    }
+    return 0;
+}
+
 // The first card with a screen. Whoever opens it first would be its master and keep the
 // composer out, so that is given back at once.
 static int display()
@@ -71,13 +87,16 @@ static int display()
 
 struct picture { int fd; size_t size; };
 
-int get_gbm_mesa_format(uint32_t drm_format) { return bytes(drm_format) ? (int)drm_format : 0; }
+int get_gbm_mesa_format(uint32_t drm_format) { return bytes(drm_format) || video(drm_format) ? (int)drm_format : 0; }
 void *gbm_mesa_dev_create(int) { return calloc(1, 1); }
 void gbm_mesa_dev_destroy(void *p) { free(p); }
 
 int gbm_mesa_alloc(void *, int width, int height, uint32_t format, bool, bool, int *out_fd, int *out_stride, uint64_t *out_modifier)
 {
-    int fd = display(), size = bytes(format);
+    int fd = display(), size = bytes(format), row = 0;
+    const int luma = video(format);
+    if (luma)
+        size = 1;
     struct drm_mode_create_dumb c = {};
     if (fd < 0 || !size || width <= 0 || height <= 0)
         return -EINVAL;
@@ -87,6 +106,14 @@ int gbm_mesa_alloc(void *, int width, int height, uint32_t format, bool, bool, i
     if (height == 1) {                          // no picture, just that many bytes
         c.width = 1024;
         c.height = ((uint64_t)width * size + 4095) / 4096;
+        c.bpp = 32;
+    }
+    if (luma) {
+        // The A7 reads rows of 16 texels at a time, in every plane. minigbm halves this row for the
+        // colours of YV12, so 128 leaves them on 64 bytes, as the pictures that worked before.
+        row = (width * luma + 127) & ~127;
+        c.width = 1024;
+        c.height = ((uint64_t)row * (height + (height + 1) / 2) + 4095) / 4096;
         c.bpp = 32;
     }
     if (drmIoctl(fd, DRM_IOCTL_MODE_CREATE_DUMB, &c)) {
@@ -99,7 +126,7 @@ int gbm_mesa_alloc(void *, int width, int height, uint32_t format, bool, bool, i
     drmIoctl(fd, DRM_IOCTL_MODE_DESTROY_DUMB, &d);      // out_fd keeps the memory
     if (bad)
         SAY("%d x %d cannot be shared: %d", width, height, bad);
-    *out_stride = height == 1 ? width * size : (int)c.pitch;
+    *out_stride = luma ? row : height == 1 ? width * size : (int)c.pitch;
     *out_modifier = DRM_FORMAT_MOD_LINEAR;
     return bad;
 }

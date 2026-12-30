@@ -38,12 +38,13 @@ int main(int argc, char **argv)
     if (glCheckFramebufferStatus(0x8D40) != 0x8CD5) { printf("no framebuffer\n"); return 1; }
     static const float quad[] = { -1, -1, 1, -1, -1, 1, 1, 1 }; glVertexAttribPointer(0, 2, 0x1406, 0, 0, quad); glEnableVertexAttribArray(0); glViewport(0, 0, 64, 64);
     static const struct { u32 f; const char *n; } F[] = { { 0x32315659, "YV12" }, { 0x23, "flexible 420" }, { 0x11, "NV21" }, { 1, "RGBA (to compare)" } };
-    static const int S[][2] = { { 640, 360 }, { 256, 144 }, { 426, 240 }, { 1280, 720 }, { 1920, 1080 }, { 360, 640 } };
-    static const u8 C[4][3] = { { 81, 90, 240 }, { 145, 54, 34 }, { 41, 240, 110 }, { 126, 128, 128 } };          // red, green, blue, grey; BT.601 limited
+    static const int S[][2] = { { 640, 360 }, { 256, 144 }, { 426, 240 }, { 1280, 720 }, { 1920, 1080 }, { 360, 640 }, { 854, 480 }, { 202, 360 }, { 608, 1080 } };
+    static const u8 CC[2][4][3] = { { { 81, 90, 240 }, { 145, 54, 34 }, { 41, 240, 110 }, { 126, 128, 128 } },     // red, green, blue, grey; BT.601 limited
+        { { 63, 102, 240 }, { 173, 42, 26 }, { 32, 240, 118 }, { 126, 128, 128 } } };                          // the same in BT.709, for HD
     static const u8 W[4][3] = { { 255, 0, 0 }, { 0, 255, 0 }, { 0, 0, 255 }, { 128, 128, 128 } };
     int again = argc > 1 ? atoi(argv[1]) : 1;
-    for (int round = 0; round < again; round++) for (int f = 0; f < 4; f++) for (int k = 0; k < 6; k++) {
-        int w = S[k][0], h = S[k][1]; Desc q = { w, h, 1, F[f].f, 0x133 }; void *b = 0; Planes a = { 0 };
+    for (int round = 0; round < again; round++) for (int f = 0; f < 4; f++) for (int k = 0; k < 9; k++) {
+        int w = S[k][0], h = S[k][1]; const u8 (*C)[3] = CC[h >= 720]; Desc q = { w, h, 1, F[f].f, 0x133 }; void *b = 0; Planes a = { 0 };
         int e = AHardwareBuffer_allocate(&q, &b); if (e || !b) { printf("%s %dx%d: not allocated (%d)\n", F[f].n, w, h, e); bad += f < 2; continue; }
         const Handle *H = AHardwareBuffer_getNativeHandle(b);
         if (!round && k == 2) { printf("  handle: %d fds, %d ints:", H->fds, H->ints); for (int i = H->fds; i < H->fds + H->ints && i < 60; i++) printf(" %x", H->d[i]); printf("\n"); }

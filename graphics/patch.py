@@ -53,7 +53,7 @@ change("src/loader/loader.c", "      driver = loader_get_kernel_driver_name(fd);
 
 # Pictures of a video decoder (YUV). Built with the NDK, Mesa cannot ask Android's mapper 4 for their layout and falls
 # back to a gralloc 0 module that does not know the buffers of GloDroid's minigbm: no EGL image, and surfaceflinger
-# aborts. So read the layout from minigbm's handle (cros_gralloc_handle, 35 numbers), found with tests/yuvtest.c.
+# aborts. So read the layout from minigbm's handle (cros_gralloc_handle, 35 numbers), found with graphics/tests/yuvtest.c.
 G = "src/util/u_gralloc/u_gralloc_fallback.c"
 change(G, "static int\nfallback_gralloc_get_buffer_info(", """/* minigbm's handle: 0 files (one per plane, then its notes), 5 strides, 9 offsets, 19 height, 20 fourcc,
  * 26 mark, 30 planes, 31 size of the notes */
