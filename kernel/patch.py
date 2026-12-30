@@ -94,3 +94,8 @@ change("drivers/android/binder/error.rs", "    pub(crate) fn new_frozen_oneway()
 # The iPad mini's panel has 326 dots per inch, not 96: 120 x 160 mm, 7.9 inches
 change("drivers/gpu/drm/adbe/adbe_h4.c", "DRM_MODE_RES_MM(width, 96ul)", "DRM_MODE_RES_MM(width, 326ul)")
 change("drivers/gpu/drm/adbe/adbe_h4.c", "DRM_MODE_RES_MM(height, 96ul)", "DRM_MODE_RES_MM(height, 326ul)")
+
+# The processor by its name in /proc/cpuinfo, where apps look for it (as Android's own kernels do)
+C = "arch/arm64/kernel/cpuinfo.c"
+change(C, "\t\t\t   MIDR_REVISION(midr), COMPAT_ELF_PLATFORM);\n", "\t\t\t   MIDR_REVISION(midr), COMPAT_ELF_PLATFORM);\n\telse\n\t\tseq_puts(m, \"model name\\t: Apple A7 (Cyclone)\\n\");\n")
+change(C, "\tseq_printf(m, \"CPU revision\\t: %d\\n\\n\", MIDR_REVISION(midr));\n", "\tseq_printf(m, \"CPU revision\\t: %d\\n\\n\", MIDR_REVISION(midr));\n\tif (cpu == cpumask_last(cpu_online_mask))\n\t\tseq_puts(m, \"Hardware\\t: Apple A7 (S5L8960X)\\n\");\n")
