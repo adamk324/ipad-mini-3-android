@@ -50,3 +50,81 @@ change("src/loader/loader.c", "      driver = loader_get_kernel_driver_name(fd);
 
    return driver;
 """)
+
+# Pictures of a video decoder (YUV). Built with the NDK, Mesa cannot ask Android's mapper 4 for their layout and falls
+# back to a gralloc 0 module that does not know the buffers of GloDroid's minigbm: no EGL image, and surfaceflinger
+# aborts. So read the layout from minigbm's handle (cros_gralloc_handle, 35 numbers), found with tests/yuvtest.c.
+G = "src/util/u_gralloc/u_gralloc_fallback.c"
+change(G, "static int\nfallback_gralloc_get_buffer_info(", """/* minigbm's handle: 0 files (one per plane, then its notes), 5 strides, 9 offsets, 19 height, 20 fourcc,
+ * 26 mark, 30 planes, 31 size of the notes */
+static const int *
+minigbm_yuv(const native_handle_t *h)
+{
+   const int *d = h->data;
+   if (h->numFds + h->numInts != 35 || (uint32_t)d[26] != 0xabcddcba || d[30] < 2 || d[30] > 3 || h->numFds < d[30])
+      return NULL;
+   return d;
+}
+
+static int
+fallback_gralloc_get_color_info(struct u_gralloc *gralloc,
+                                struct u_gralloc_buffer_handle *hnd,
+                                struct u_gralloc_buffer_color_info *out)
+{
+   const int *d = minigbm_yuv(hnd->handle);
+   uint32_t dataspace = 0;
+
+   *out = (struct u_gralloc_buffer_color_info){
+      .yuv_color_space = __DRI_YUV_COLOR_SPACE_ITU_REC601,
+      .sample_range = __DRI_YUV_NARROW_RANGE,
+      .horizontal_siting = __DRI_YUV_CHROMA_SITING_0_5,
+      .vertical_siting = __DRI_YUV_CHROMA_SITING_0_5,
+   };
+   if (!d)
+      return 0;
+   if (d[31] == 1088 && hnd->handle->numFds > d[30]) {
+      /* the notes: a name of 1024 bytes, the blend mode, the dataspace */
+      void *m = mmap(NULL, 1088, PROT_READ, MAP_SHARED, d[hnd->handle->numFds - 1], 0);
+      if (m != MAP_FAILED) {
+         memcpy(&dataspace, (char *)m + 1028, 4);
+         munmap(m, 1088);
+      }
+   }
+   switch (dataspace >> 16 & 63) {
+   case 1:
+      out->yuv_color_space = __DRI_YUV_COLOR_SPACE_ITU_REC709;
+      break;
+   case 6:
+   case 7:
+      out->yuv_color_space = __DRI_YUV_COLOR_SPACE_ITU_REC2020;
+      break;
+   case 0:                      /* not said: HD video is BT.709 */
+      if (d[19] >= 720)
+         out->yuv_color_space = __DRI_YUV_COLOR_SPACE_ITU_REC709;
+      break;
+   }
+   if ((dataspace >> 27 & 7) == 1)
+      out->sample_range = __DRI_YUV_FULL_RANGE;
+   return 0;
+}
+
+static int
+fallback_gralloc_get_buffer_info(""")
+change(G, "   if (is_hal_format_yuv(hnd->hal_format)) {\n", """   const int *d = minigbm_yuv(hnd->handle);
+   if (d) {
+      /* '9997' is Android's own name for YV12 with its strides */
+      out->drm_fourcc = d[20] == DRM_FORMAT_YVU420_ANDROID ? DRM_FORMAT_YVU420 : d[20];
+      out->modifier = DRM_FORMAT_MOD_LINEAR;
+      out->num_planes = d[30];
+      for (int i = 0; i < d[30]; i++) {
+         out->fds[i] = d[i];
+         out->strides[i] = d[5 + i];
+         out->offsets[i] = d[9 + i];
+      }
+      return 0;
+   }
+
+   if (is_hal_format_yuv(hnd->hal_format)) {
+""")
+change(G, "#include <hardware/gralloc.h>\n", "#include <hardware/gralloc.h>\n#include <string.h>\n#include <sys/mman.h>\n\n#ifndef DRM_FORMAT_YVU420_ANDROID\n#define DRM_FORMAT_YVU420_ANDROID fourcc_code('9', '9', '9', '7')\n#endif\n")
+change(G, "   gr->base.ops.destroy = destroy;\n", "   gr->base.ops.get_buffer_color_info = fallback_gralloc_get_color_info;\n   gr->base.ops.destroy = destroy;\n")
