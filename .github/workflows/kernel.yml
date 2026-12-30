@@ -1,0 +1,83 @@
+name: Kernel
+on:
+  workflow_dispatch:           # only when started by hand
+    inputs:
+      config:
+        description: android (all of Google's list) or android-small (enough to start)
+        default: android
+permissions:
+  contents: write             # for the draft release at the end
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    env:
+      CONFIG: kernel/${{ inputs.config }}.config
+      LINUX: a5ff1e55eb9992ecd2e7b09dd98b43437b711de9
+      KMAKE: make -C linux O=${{ github.workspace }}/out ARCH=arm64 LLVM=1
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tools
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -qy ccache clang lld llvm flex bison bc libelf-dev libssl-dev cpio kmod qemu-system-arm gcc-aarch64-linux-gnu
+          rustup toolchain install 1.96.0 --profile minimal --component rust-src,rustfmt
+          rustup default 1.96.0
+          cargo install --locked bindgen-cli --version 0.71.1
+          mkdir cc && ln -s /usr/bin/ccache cc/clang && echo "$PWD/cc" >> "$GITHUB_PATH"
+      - uses: actions/cache/restore@v4           # what has been compiled before
+        with:
+          path: ~/.cache/ccache
+          key: android-kernel-${{ inputs.config }}-${{ github.run_id }}
+          restore-keys: |
+            android-kernel-${{ inputs.config }}-
+            android-kernel-
+      - name: Orchard's Linux
+        run: |
+          git init -q linux && cd linux
+          git fetch -q --depth 1 https://github.com/OrchardLinux/linux "$LINUX" && git checkout -q FETCH_HEAD
+      - name: Settings
+        run: |
+          mkdir out
+          $KMAKE rustavailable
+          $KMAKE orchard_apple4k_defconfig
+          linux/scripts/kconfig/merge_config.sh -m -O out out/.config $CONFIG
+          $KMAKE olddefconfig
+          echo "Asked for, but not there:"
+          grep -E '^CONFIG_' $CONFIG | while read -r l; do grep -qxF "$l" out/.config || echo "  $l"; done | tee missing.txt
+          ! grep -E 'BINDER|CONFIG_RUST=|SELINUX=|_V1=' missing.txt
+      - name: Build
+        run: |
+          set +e
+          $KMAKE -k -j$(nproc) Image Image.gz dtbs modules 2>&1 | tee build.log | awk 'NR%200==0 || /[Ee]rror|warning: /'
+          s=${PIPESTATUS[0]}
+          [ "$s" = 0 ] || { echo "ERRORS:"; grep -E " error: |^error|undefined (symbol|reference)|modpost: |\.o\] Error" build.log | sort -u | cut -c1-240 | head -n 60; }
+          ccache -s | head -n 6
+          exit "$s"
+        shell: bash
+      - uses: actions/cache/save@v4      # also when it failed, so that the next one is quick
+        if: always()
+        with:
+          path: ~/.cache/ccache
+          key: android-kernel-${{ inputs.config }}-${{ github.run_id }}
+      - name: Start it in QEMU
+        shell: bash
+        run: |
+          mkdir root && aarch64-linux-gnu-gcc -static -O2 -Wall -o root/init kernel/bindertest.c
+          (cd root && echo init | cpio -o -H newc | gzip) > test.cpio.gz
+          timeout 240 qemu-system-aarch64 -M virt -cpu cortex-a57 -smp 2 -m 1024 -nographic -no-reboot \
+            -kernel out/arch/arm64/boot/Image -initrd test.cpio.gz -append "console=ttyAMA0 panic=-1" | tee boot.log || true
+          grep -q "ANDROID KERNEL TEST: ALL GOOD" boot.log
+      - name: Pack
+        if: always()
+        run: |
+          mkdir -p result && cp out/.config result/kernel.config; echo "(end)" >> missing.txt; cp missing.txt boot.log out/arch/arm64/boot/Image result/ || true
+          cp out/arch/arm64/boot/Image.gz out/arch/arm64/boot/dts/apple/s5l8960x-j85m.dtb result/ || true
+          $KMAKE INSTALL_MOD_PATH=$PWD/mods INSTALL_MOD_STRIP=1 modules_install > /dev/null && tar -C mods -czf result/modules.tar.gz lib || true
+      - name: Keep it
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          (cd result && sha256sum * > SHA256SUMS)
+          gh release create "android-kernel-${{ github.run_number }}" --draft --title "${{ inputs.config }} kernel, build ${{ github.run_number }}, ${{ job.status }}" --notes "Orchard Linux $LINUX with $CONFIG" result/*

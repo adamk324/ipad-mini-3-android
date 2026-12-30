@@ -1,0 +1,33 @@
+name: Graphics
+on: workflow_dispatch          # only when started by hand
+permissions:
+  contents: write             # for the draft release at the end
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      MESA: f53b4fc9ccf1c7612dab2c8ba891bd64c1566d15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tools
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -qy ninja-build bison flex pkgconf glslang-tools llvm-18-dev clang-18 libclang-18-dev libclang-cpp18-dev libllvmspirvlib-18-dev spirv-tools libelf-dev
+          pip3 install --break-system-packages -q meson mako pyyaml packaging ply
+          ls "$ANDROID_NDK_LATEST_HOME"
+      - name: Orchard's Mesa
+        run: |
+          git init -q mesa && cd mesa
+          git fetch -q --depth 1 https://github.com/OrchardLinux/mesa "$MESA" && git checkout -q FETCH_HEAD
+          python3 ../graphics/patch.py .
+          git diff --stat
+      - name: Build
+        shell: bash
+        run: bash graphics/build.sh arm64
+      - name: Keep it
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          (cd result && sha256sum * > SHA256SUMS)
+          gh release create "android-mesa-${{ github.run_number }}" --draft --title "Android graphics, build ${{ github.run_number }}" --notes "Orchard Mesa $MESA for Android 12L" result/*
