@@ -1,0 +1,16 @@
+name: Overlays
+on: workflow_dispatch          # only when started by hand
+permissions:
+  contents: write             # for the draft release at the end
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: bash overlay/build.sh result
+      - name: Keep it
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "android-overlay-${{ github.run_number }}" --draft --title "iPad overlays, build ${{ github.run_number }}" --notes "Navigation buttons and see-through bars for LineageOS 19.1" result/*

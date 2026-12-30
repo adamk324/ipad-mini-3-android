@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Back, home and recents were 44 dp wide with nothing in between: too close for fingers -->
+    <dimen name="taskbar_nav_buttons_size">72dp</dimen>
+    <!-- Was a solid grey, on the lock screen too. Dark enough for white buttons on a white app -->
+    <color name="taskbar_background">#73000000</color>
+</resources>
