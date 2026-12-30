@@ -30,3 +30,13 @@ change("src/imagination/g5p/g5p_texel_backend.h", "nir_get_tex_deref(t, ", "nir_
 
 # The PowerVR driver only shows Android's own entrance there; Zink uses the usual one
 change("src/vulkan/vulkan-android.sym", "\t\tHMI;\n", "\t\tHMI;\n\t\tvk_icdGetInstanceProcAddr;\n")
+
+# In software Mesa draws through the display driver. Whoever opens that first is its master, and
+# the composer would be locked out; so give it back. And accept any display, not only QEMU's.
+A = "src/egl/drivers/dri2/platform_android.c"
+change(A, "      /* If a vendor is explicitly provided, we use only that.\n", "      if (node_type == DRM_NODE_PRIMARY)\n         drmDropMaster(dri2_dpy->fd_render_gpu);\n\n      /* If a vendor is explicitly provided, we use only that.\n")
+change(A, """      if (strcmp(dri2_dpy->driver_name, "vgem") == 0 ||
+          strcmp(dri2_dpy->driver_name, "virtio_gpu") == 0) {
+""", """      uint64_t dumb = 0;
+      if (!drmGetCap(dri2_dpy->fd_render_gpu, DRM_CAP_DUMB_BUFFER, &dumb) && dumb) {
+""")

@@ -24,7 +24,9 @@ jobs:
           git diff --stat
       - name: Build
         shell: bash
-        run: bash graphics/build.sh arm64
+        run: |
+          bash graphics/build.sh arm64
+          bash graphics/build.sh arm || echo "32 bit did not work"
       - name: Keep it
         env:
           GH_TOKEN: ${{ github.token }}

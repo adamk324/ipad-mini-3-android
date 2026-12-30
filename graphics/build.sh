@@ -48,6 +48,8 @@ tail -n 2 ninja-$1.log
 DESTDIR="$PWD/out-$1" meson install -C build-$1 --no-rebuild --strip > /dev/null
 find out-$1 \( -type f -o -type l \) -printf '%p %l %s\n'
 mkdir -p result
+"$B/${T}32-clang++" -shared -fPIC -O2 -Wall -Werror -fno-exceptions -fno-rtti -static-libstdc++ -I"$DRM" -I"${DRM}include/drm" graphics/picture_memory.cpp \
+  -Lout-$1/vendor/$L -ldrm -llog -Wl,-soname,libgbm_mesa_wrapper.so -Wl,--no-undefined -o out-$1/vendor/$L/libgbm_mesa_wrapper.so
 "$B/llvm-readelf" -W --dyn-syms out-$1/vendor/$L/libvulkan_powervr_mesa.so | grep -q " vk_icdGetInstanceProcAddr$" || { echo "the PowerVR driver has no entrance for Zink"; exit 1; }
 tar -C out-$1/vendor -czf result/mesa-$1.tar.gz .
 for f in $(find out-$1 -name '*.so' -type f); do echo "$f: $("$B/llvm-readelf" -d "$f" | grep -E 'NEEDED|SONAME' | sed 's/.*\[//;s/\]//' | tr '\n' ' ')"; done | tee result/needs-$1.txt
