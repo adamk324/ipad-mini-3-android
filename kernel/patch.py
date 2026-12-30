@@ -99,3 +99,32 @@ change("drivers/gpu/drm/adbe/adbe_h4.c", "DRM_MODE_RES_MM(height, 96ul)", "DRM_M
 C = "arch/arm64/kernel/cpuinfo.c"
 change(C, "\t\t\t   MIDR_REVISION(midr), COMPAT_ELF_PLATFORM);\n", "\t\t\t   MIDR_REVISION(midr), COMPAT_ELF_PLATFORM);\n\telse\n\t\tseq_puts(m, \"model name\\t: Apple A7 (Cyclone)\\n\");\n")
 change(C, "\tseq_printf(m, \"CPU revision\\t: %d\\n\\n\", MIDR_REVISION(midr));\n", "\tseq_printf(m, \"CPU revision\\t: %d\\n\\n\", MIDR_REVISION(midr));\n\tif (cpu == cpumask_last(cpu_online_mask))\n\t\tseq_puts(m, \"Hardware\\t: Apple A7 (S5L8960X)\\n\");\n")
+
+# Android's pictures (icons too) are dumb buffers of the display that only the GPU writes to. Between
+# two uses nobody holds their pages, and nothing tells the kernel that they were written: when memory
+# is short it drops them as clean, and they come back empty. So a buffer holds its pages from the
+# start, as one that has been shown does anyway. This also writes the zeroes of the new pages out of
+# the CPU's caches, before the GPU draws.
+change(H, "static int h4_dumb_create(", """static int h4_dumb_keep(struct drm_file *file, u32 handle)
+{
+	struct drm_gem_object *obj = drm_gem_object_lookup(file, handle);
+	struct sg_table *sgt;
+
+	if (!obj)
+		return -ENOENT;
+	sgt = drm_gem_shmem_get_pages_sgt(to_drm_gem_shmem_obj(obj));
+	drm_gem_object_put(obj);
+
+	return PTR_ERR_OR_ZERO(sgt);
+}
+
+static int h4_dumb_create(""")
+change(H, "\treturn drm_gem_shmem_create_with_handle(file, drm, args->size, &args->handle);\n", """	ret = drm_gem_shmem_create_with_handle(file, drm, args->size, &args->handle);
+	if (ret)
+		return ret;
+	ret = h4_dumb_keep(file, args->handle);
+	if (ret)
+		drm_gem_handle_delete(file, args->handle);
+
+	return ret;
+""")
