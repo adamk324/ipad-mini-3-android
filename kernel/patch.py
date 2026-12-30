@@ -128,3 +128,9 @@ change(H, "\treturn drm_gem_shmem_create_with_handle(file, drm, args->size, &arg
 
 	return ret;
 """)
+
+# The backlight's lowest steps cannot be told from "off". A screen that is on has to stay readable, or
+# nobody finds the slider again: 1..2047 becomes 500..2047, and 0 stays off.
+B = "drivers/video/backlight/apple-pmu-wled.c"
+change(B, "#define WLED_MAX\t2047\n", "#define WLED_MAX\t2047\n#define WLED_FLOOR\t500\n")
+change(B, "\t\treturn regmap_write(w->map, w->enable, 0);\n", "\t\treturn regmap_write(w->map, w->enable, 0);\n\tlevel = WLED_FLOOR + level * (WLED_MAX - WLED_FLOOR) / WLED_MAX;\n")
