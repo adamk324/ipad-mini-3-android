@@ -134,3 +134,12 @@ change(H, "\treturn drm_gem_shmem_create_with_handle(file, drm, args->size, &arg
 B = "drivers/video/backlight/apple-pmu-wled.c"
 change(B, "#define WLED_MAX\t2047\n", "#define WLED_MAX\t2047\n#define WLED_FLOOR\t500\n")
 change(B, "\t\treturn regmap_write(w->map, w->enable, 0);\n", "\t\treturn regmap_write(w->map, w->enable, 0);\n\tlevel = WLED_FLOOR + level * (WLED_MAX - WLED_FLOOR) / WLED_MAX;\n")
+
+# Android 12's wificond looks for the station's data without the "nested" flag that newer kernels set on
+# it, finds nothing, and shows an empty Wi-Fi icon. It also wants to know the packets sent and failed.
+N = "net/wireless/nl80211.c"
+change(N, "\tlink_sinfoattr = nla_nest_start(msg, NL80211_ATTR_STA_INFO);\n", "\tlink_sinfoattr = nla_nest_start_noflag(msg, NL80211_ATTR_STA_INFO);\n")
+change(N, "\tsinfoattr = nla_nest_start(msg, NL80211_ATTR_STA_INFO);\n", "\tsinfoattr = nla_nest_start_noflag(msg, NL80211_ATTR_STA_INFO);\n")
+change("drivers/net/wireless/broadcom/brcm80211/brcmfmac/cfg80211.c", "\t\tsinfo->txrate.legacy = le32_to_cpu(rate) * 5;\n\t}\n\treturn 0;\n",
+       "\t\tsinfo->txrate.legacy = le32_to_cpu(rate) * 5;\n\t}\n\tsinfo->filled |= BIT_ULL(NL80211_STA_INFO_TX_PACKETS) | BIT_ULL(NL80211_STA_INFO_TX_FAILED);\n"
+       "\tsinfo->tx_packets = ifp->ndev->stats.tx_packets;\n\tsinfo->tx_failed = ifp->ndev->stats.tx_errors;\n\treturn 0;\n")
