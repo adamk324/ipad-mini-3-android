@@ -80,3 +80,13 @@ static bool try_emulate_crc32(struct pt_regs *regs, u32 insn)
 """)
 change(T, "	    cpu_have_named_feature(CRC32) || compat_user_mode(regs))\n		return false;\n",
        "	    cpu_have_named_feature(CRC32))\n		return false;\n	if (compat_user_mode(regs))\n		return try_emulate_compat_crc32(regs, insn);\n")
+
+# Android 12's memory watcher (lmkd) waits for the apps it closes through a pidfd. It takes a
+# hang-up on any of its files for its lost connection to the system server, cuts that, and then
+# loops for ever. Newer kernels add the hang-up when the process has been reaped; older ones did not.
+change("fs/pidfs.c", "\t\tpoll_flags = EPOLLIN | EPOLLRDNORM | EPOLLHUP;\n", "\t\tpoll_flags = EPOLLIN | EPOLLRDNORM;\n")
+
+# Android 12's libbinder does not know this answer to a one-way call to a frozen app: it throws
+# "Unknown error", which brings the system server down. The call is queued, so it is complete.
+change("drivers/android/binder/error.rs", "    pub(crate) fn new_frozen_oneway() -> Self {\n        Self {\n            reply: BR_TRANSACTION_PENDING_FROZEN,\n",
+       "    pub(crate) fn new_frozen_oneway() -> Self {\n        Self {\n            reply: BR_TRANSACTION_COMPLETE,\n")
