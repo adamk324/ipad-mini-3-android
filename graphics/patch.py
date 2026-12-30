@@ -40,3 +40,13 @@ change(A, """      if (strcmp(dri2_dpy->driver_name, "vgem") == 0 ||
 """, """      uint64_t dumb = 0;
       if (!drmGetCap(dri2_dpy->fd_render_gpu, DRM_CAP_DUMB_BUFFER, &dumb) && dumb) {
 """)
+
+# OpenGL for the kernel driver "powervr" is Zink. Without it, software takes over by itself.
+change("src/loader/loader.c", "      driver = loader_get_kernel_driver_name(fd);\n\n   return driver;\n", """      driver = loader_get_kernel_driver_name(fd);
+   if (driver && !strcmp(driver, "powervr")) {
+      free(driver);
+      driver = strdup("zink");
+   }
+
+   return driver;
+""")

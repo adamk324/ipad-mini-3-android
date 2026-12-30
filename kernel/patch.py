@@ -28,3 +28,11 @@ change(A, "\tcase ASP_CMD_READ_USERAREA:\n\tcase ASP_CMD_WRITE_USERAREA:\n\tcase
 change(A, "\tstatus = asp_submit_sync_admin_cmd(asp->admin_rq, cmd, NULL, 0);\n\tif (status) {\n\t\tdev_err(asp->dev, \"could not enable writes: %d\", status);\n",
        "\tif (asp_readonly)\n\t\tdev_info(asp->dev, \"read only: no command that writes will be sent\\n\");\n"
        "\tstatus = asp_readonly ? 0 : asp_submit_sync_admin_cmd(asp->admin_rq, cmd, NULL, 0);\n\tif (status) {\n\t\tdev_err(asp->dev, \"could not enable writes: %d\", status);\n")
+
+# A plane with alpha has to say how it blends
+H = "drivers/gpu/drm/adbe/adbe_h4.c"
+change(H, "#include <drm/drm_atomic_helper.h>\n", "#include <drm/drm_atomic_helper.h>\n#include <drm/drm_blend.h>\n")
+change(H, "\tdrm_plane_helper_add(&h4->plane, &h4_plane_helper_funcs);\n",
+       "\tdrm_plane_helper_add(&h4->plane, &h4_plane_helper_funcs);\n"
+       "\tret = drm_plane_create_blend_mode_property(&h4->plane, BIT(DRM_MODE_BLEND_PIXEL_NONE) |\n"
+       "\t\t\t\t\t\t   BIT(DRM_MODE_BLEND_PREMULTI) |\n\t\t\t\t\t\t   BIT(DRM_MODE_BLEND_COVERAGE));\n\tif (ret)\n\t\treturn ret;\n")
