@@ -90,3 +90,7 @@ change("fs/pidfs.c", "\t\tpoll_flags = EPOLLIN | EPOLLRDNORM | EPOLLHUP;\n", "\t
 # "Unknown error", which brings the system server down. The call is queued, so it is complete.
 change("drivers/android/binder/error.rs", "    pub(crate) fn new_frozen_oneway() -> Self {\n        Self {\n            reply: BR_TRANSACTION_PENDING_FROZEN,\n",
        "    pub(crate) fn new_frozen_oneway() -> Self {\n        Self {\n            reply: BR_TRANSACTION_COMPLETE,\n")
+
+# The iPad mini's panel has 326 dots per inch, not 96: 120 x 160 mm, 7.9 inches
+change("drivers/gpu/drm/adbe/adbe_h4.c", "DRM_MODE_RES_MM(width, 96ul)", "DRM_MODE_RES_MM(width, 326ul)")
+change("drivers/gpu/drm/adbe/adbe_h4.c", "DRM_MODE_RES_MM(height, 96ul)", "DRM_MODE_RES_MM(height, 326ul)")
